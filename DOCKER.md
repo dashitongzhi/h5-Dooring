@@ -59,16 +59,29 @@ metadata.
 
 The `start` and `build` scripts in `package.json` set
 `NODE_OPTIONS=--openssl-legacy-provider`.  This is a well-known
-workaround for webpack 4 on Node 17+, where the default OpenSSL
-provider can no longer load the legacy hashes the bundler still
-uses.  We bake the same flag into the build stage so the in-image
-build behaves identically to a local `yarn start`.
+workaround for webpack 4 on Node 17+ (OpenSSL 3.0), where the default
+OpenSSL provider no longer enables legacy hash algorithms the bundler
+still uses.  We pair `node:18-bullseye-slim` with the same flag in the
+build stage so the in-image build matches upstream `package.json`
+(Node 16 and earlier use OpenSSL 1.1.1 and reject this flag).
+
+During dependency installation, the `Dockerfile` runs
+`yarn install --ignore-scripts --network-timeout 600000` (plus
+`node node_modules/esbuild/install.js` for `@umijs/plugin-esbuild`) so
+that:
+
+* upstream's committed `yarn.lock` does not need to be modified even
+  when `package.json` has newer entries; and
+* `package.json`'s `"postinstall": "umi generate tmp"` hook is not
+  triggered before `.umirc.ts` and `src/` are copied into the image
+  (`yarn build` generates the production umi files after `COPY . .`).
 
 ## Customising the build
 
-* **Different Node version** — edit the `FROM node:16-bullseye AS
-  builder` line in `Dockerfile`.  Node 14 and 16 are both known to
-  work; later versions may need the OpenSSL workaround more often.
+* **Different Node version** — edit the
+  `FROM node:18-bullseye-slim AS builder` line in `Dockerfile` (for
+  example, `node:20-bookworm-slim` also works with OpenSSL 3.0 and
+  `--openssl-legacy-provider`).
 * **Different nginx base** — replace `nginx:1.25-alpine` with any
   other nginx image that understands `conf.d/*.conf`.  The bundled
   `default.conf` is plain nginx syntax.

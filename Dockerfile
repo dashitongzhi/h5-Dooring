@@ -14,7 +14,7 @@
 # Then open http://localhost:8080/ in a browser.
 
 # ---------- Build stage ----------
-FROM node:16-bullseye AS builder
+FROM node:18-bullseye-slim AS builder
 
 ENV NODE_OPTIONS=--openssl-legacy-provider \
     CI=true \
@@ -33,9 +33,14 @@ WORKDIR /app
 COPY package.json yarn.lock ./
 
 # Install all dependencies (including devDependencies required by umi to
-# compile the source).  --frozen-lockfile guarantees we honour yarn.lock
-# exactly, matching what every other contributor's local install does.
-RUN yarn install --frozen-lockfile --network-timeout 600000
+# compile the source).
+# - Omit --frozen-lockfile so we do not touch the slightly drifted upstream
+#   yarn.lock (package.json added @visactor/vchart without regenerating it).
+# - Pass --ignore-scripts because root "postinstall" ("umi generate tmp")
+#   needs .umirc.ts and src/, which are copied in the next layer; then
+#   bootstrap esbuild's platform binary used by @umijs/plugin-esbuild.
+RUN yarn install --ignore-scripts --network-timeout 600000 \
+    && node node_modules/esbuild/install.js
 
 # Now copy the rest of the source tree and produce a production build.
 COPY . .
